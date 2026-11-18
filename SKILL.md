@@ -134,7 +134,7 @@ description: >
 
 ```
 ## ✅ 本次可直接測試（共 N 項）
-A-1, A-2, A-3, B-1, B-2... （列出所有 🟢 項目）
+A-01, A-02, A-03, B-01, B-02... （列出所有 🟢 項目；編號一律兩位數零補位，與 Phase 3 表格一致）
 
 ## 🔧 需人工設定後才能測（共 N 項）
 | # | 測試項目 | 無法自動測試的原因 | 人工測試步驟 |
@@ -158,9 +158,9 @@ A-1, A-2, A-3, B-1, B-2... （列出所有 🟢 項目）
 **📐 UI**
 | # | 可行性 | 測試項目 | 預期結果 |
 |---|------|---------|---------|
-| A-1 | 🟢 | 標題文案 | 「XXX」（逐字） |
-| A-2 | 🟢 | 按鈕顏色 | 紫色，disabled 時灰色 |
-| A-3 | 🔧 | Onboarding 彈窗樣式 | 全螢幕置中 + 背景遮罩 |
+| A-01 | 🟢 | 標題文案 | 「XXX」（逐字） |
+| A-02 | 🟢 | 按鈕顏色 | 紫色，disabled 時灰色 |
+| A-03 | 🔧 | Onboarding 彈窗樣式 | 全螢幕置中 + 背景遮罩 |
 
 **⚙️ 功能**
 | # | 可行性 | 測試項目 | 前置條件 | 預期結果 |
@@ -212,6 +212,15 @@ A-1, A-2, A-3, B-1, B-2... （列出所有 🟢 項目）
 1. **截圖**（`computer: screenshot`）— 確認狀態即可，不用每次都用 `get_page_text`
 2. **操作**：點擊、輸入、或觀察
 3. **判斷結果**：✅ PASS / ❌ FAIL / ⚠️ 待確認
+4. **存證截圖**：判定後立刻把畫面存成本機檔案（之後要上傳到 Notion 表格的「檔案」欄）：
+   ```bash
+   # 測試開始前先建一次資料夾，並確保 Chrome 在最前景
+   mkdir -p ~/Desktop/qa-hunter/[功能名稱]-[YYYYMMDD]
+   open -a "Google Chrome"
+   # 每個測項判定後執行（檔名 = 測項編號）
+   screencapture -x ~/Desktop/qa-hunter/[功能名稱]-[YYYYMMDD]/[測項編號].png
+   ```
+   > `screencapture` 拍的是實體螢幕，所以執行前 Chrome 視窗必須在最前景且顯示測試頁面。同一畫面可佐證多個測項時，複製檔案即可（`cp A-01.png A-02.png`），不用重拍。
 
 **點擊優先順序：**
 1. `find` → `left_click`（優先，accessibility tree 找得到時）
@@ -289,88 +298,103 @@ SQL 執行後請用戶回報結果，再繼續測試。
 
 ---
 
-## Phase 3：寫回 Notion 測試報告
+## Phase 3：寫回 Notion 測試報告（Test Case 範本格式）
 
-測試完成後，用 `notion-create-pages` 在**用戶一開始提供的 Notion PRD 頁面下**建立子頁面，**不需要詢問確認，直接建立**。
+測試完成後，在**用戶一開始提供的 Notion PRD 頁面下**建立報告，**不需要詢問確認，直接建立**。
+報告＝**一個子頁面**：上半部是摘要（Fail／Suspend／埋點觀察／優化建議），下半部是 **inline 測試結果表格**。格式對齊 `prd-to-testcase` skill，讓 QA、PM、工程看同一種表。
 
-> ⚠️ 使用 `notion-create-pages`（建立子頁面），不要用 `notion-update-page` 直接改主文件，後者容易遇到格式限制報錯。
+> ⚠️ 2026-11-18 起廢除舊格式（`Test Case`／`category`／`identity`／`Result`／`Attachments` 5 欄＋備註混寫預期與實際）。用戶反映難以閱讀，**不要再用 `notion-create-database` 從零建表**。
 
-### 報告格式
+### 3-1 複製 Test Case 範本當報告頁
 
-子頁面標題：`🎯 [QA Hunter] [功能名稱] 驗收回報 YYYY-MM-DD`
+**範本**：QA Home 的「🧪 Test Case 範本（請複製後使用）」`https://app.notion.com/p/3ac73301030f815cb39ef59414cb1f74`
+（「結果」是 status 屬性，Notion API 建不出它的選項，只能靠複製範本繼承）
 
-**頁面內容**（Notion markdown 格式）：
+1. `notion-duplicate-page` 複製範本（**非同步**，等 15～20 秒再 `notion-fetch`，取得新資料庫的 `database url` 與 `data-source-url`）
+2. `notion-move-pages`（參數 `page_or_database_ids`、`new_parent`）移到 PRD 頁底下
+3. `notion-update-page` → `update_properties` 改標題（**標題要單獨一次 update_properties，跟 replace_content 一起送不會生效**）：
+   `[QA Hunter][平台] 功能名稱 驗收回報 YYYY-MM-DD`，icon 用 🎯
+4. `notion-update-page` → `replace_content` 寫入摘要（見 3-2），**結尾一定要保留範本的 `<database url="..." data-source-url="..." inline="true">` 標籤**，不然會被要求刪掉資料庫
+5. **必做**：`notion-update-data-source` 帶 `is_inline: true`＋`title: "測試結果"`＋`statements`（不是 `command`）改類別：
+   ```
+   ALTER COLUMN "類別" SET MULTI_SELECT('A｜xxx':purple, 'B｜xxx':green, 'C｜xxx':pink, 'D｜xxx':orange, 'E｜xxx':brown, 'F｜xxx':blue)
+   ```
+   類別＝Phase 1 測試清單的功能區塊，數量依實際情況
+
+### 3-2 報告頁上半部：摘要
 
 ```
-測試日期：YYYY-MM-DD
-測試環境：UAT / Staging
-PASS：X／FAIL：X／待確認：X／未測：X
+> 規格：<mention url="PRD" />｜設計：[Figma](...)
+> 測試日期：<date start="YYYY-MM-DD" />｜環境：UAT（網域）｜平台：Web 桌機＋窄版／App
+> 結果：Pass X／Fail X／Suspend（待確認）X／N/A（未測）X，共 N 項
 
-## 📐 UI 測試
+## ❌ Fail 彙整
+| # | 問題 | 嚴重度 |
 
-| # | 測試項目 | 預期結果 | 實際結果 | 結果 | 備註 |
-|---|---------|---------|---------|------|------|
-| A-1 | 標題文案 | 「XXX」 | 「XXX」 | ✅ | |
-| A-2 | 按鈕顏色 disabled 時 | 灰色 | 紫色（未變色）| ❌ | 附截圖 |
+## ⏸️ Suspend（待確認）
+| # | 問題 | 待確認對象 |
 
-## ⚙️ 功能測試
-
-| # | 測試項目 | 前置條件 | 預期結果 | 實際結果 | 結果 | 備註 |
-|---|---------|---------|---------|---------|------|------|
-| B-1 | 點擊主按鈕 | 已登入 | 跳轉 /xxx | 正常跳轉 | ✅ | |
-
-## 🔲 邊界測試
-
-| # | 測試項目 | 前置條件 | 預期結果 | 實際結果 | 結果 | 備註 |
-|---|---------|---------|---------|---------|------|------|
-| C-1 | 次數 = 0 | DB 設 0 | 按鈕 disabled | 仍可點擊 | ❌ | |
-
-## 🚫 負面測試
-
-| # | 測試項目 | 前置條件 | 預期結果 | 實際結果 | 結果 | 備註 |
-|---|---------|---------|---------|---------|------|------|
-| D-1 | 未登入存取 | 未登入 | 導向登入頁 | 正確導向 | ✅ | |
-
-## ❌ FAIL 問題彙整
-
-| # | 問題描述 | 嚴重度 | 截圖 | 備註 |
-|---|---------|--------|------|------|
-| A-2 | disabled 按鈕顏色未套用 | 低 | [見截圖] | |
-
-## ⚠️ 待確認項目
-
-| # | 問題描述 | 疑問點 | 待確認對象 |
-|---|---------|--------|---------|
-| B-3 | 動畫時間過長是設計稿如此還是 bug？ | | PM / UIUX |
-
-## ⏸️ 未測項目（需人工設定）
-
-| # | 測試項目 | 無法自動測試的原因 | 人工測試步驟 |
-|---|---------|-----------------|------------|
-| A-1 | Onboarding 彈窗文案 | 需清 cookie 模擬首次進入 | 1. Chrome DevTools (F12) → Application → Storage → Clear site data 2. 重新整理頁面 3. 進入學習專區確認彈窗出現 |
-| B-5 | 訊息上限 20 則 | 需連續發 20 則才觸發 | 在同一對話連續發送 20 則訊息，確認出現「已達今日上限」提示 |
-| D-3 | 斷線錯誤提示自動消失 | 需模擬網路中斷 | Chrome DevTools → Network → 選 Offline → 發訊息 → 確認錯誤提示出現 → 改回 Online → 確認提示消失 |
+## 📊 埋點觀察（不列測項）
+- 事件有無送出、參數是否符合 PRD（用條列，不寫進表格）
 
 ## 💡 優化建議
+| # | 分類 | 建議 | 觀察到的問題 | 優先度 |
 
-> 這些不是 bug，而是測試過程中觀察到的改善機會。優先度供 PM / 設計師參考。
-
-| # | 分類 | 建議描述 | 觀察到的問題 | 優先度 |
-|---|------|---------|------------|--------|
-| O-1 | UX 體驗 | （例）輸入框有字數限制但無提示 | 用戶輸入到 500 字才出現限制提示，建議提早在 400 字時顯示倒數 | 中 |
-| O-2 | 功能完整度 | （例）空狀態缺少引導 | 對話清空時沒有「開始提問」的引導文案 | 低 |
+## 📝 測試備註
+- 會影響其他人的測試副作用（例：某帳號按過 × 進入 7 天冷卻）
+- 截圖本機路徑
 ```
 
-> 優化建議分類選項：`UX 體驗` / `功能完整度` / `文案一致性` / `效能` / `無障礙設計` / `邊界說明`
-> 優先度：`高`（影響核心流程）/ `中`（有體驗落差）/ `低`（錦上添花）
+> 優化建議分類：`UX 體驗` / `功能完整度` / `文案一致性` / `效能` / `無障礙設計` / `邊界說明`；優先度：`高` / `中` / `低`
+> **優化建議必須來自本次實際觀察**；沒有就寫「本次測試未觀察到明顯優化機會」
+> email 請用 `code` 包起來，否則 Notion 會自動轉成 mailto 連結把整段吃掉
 
-**格式規則**：
-- 所有列出的測試項目都必須出現在報告表格中，不得遺漏（A-1 到 A-6 就列全 6 行）
-- 標記 🟢 的項目：**全部必須有實際測試結果**（PASS / FAIL / 待確認），不得出現「未測」
-- 標記 🔧 的項目：統一放在「⏸️ 未測項目」表格，**必須填寫「無法自動測試的原因」和「人工測試步驟」兩欄**
-- FAIL 和待確認的項目額外在下方彙整區列出（方便 PM/工程師快速看）
-- 截圖以檔案路徑或圖片連結附上
-- **優化建議必須來自本次實際測試的真實觀察**，不可空白、不可只寫範例。若本次無任何觀察到的改善點，明確寫「本次測試未觀察到明顯優化機會」
+### 3-3 報告頁下半部：測試結果表格（範本 9 欄，順序固定、不加欄）
+
+| 欄位 | 屬性 | 怎麼填 |
+|---|---|---|
+| 測試項目 | title | `A-01｜一句話情境`（**兩位數零補位**、全形 `｜`） |
+| 類別 | multi_select | `A｜顯示範圍` 這類；跨區可勾兩個 |
+| 平台 | select | `Web`／`mWeb`（手機寬度）／`App`／`All` |
+| 前置條件 | 文字 | 身分＋狀態，多條用 `；\n` 分隔（例：`黑鑽；\n階級試閱沒用過`） |
+| 預期結果 | 文字 | **可判定**的預期，PRD 文案**逐字照抄含標點**；規格矛盾寫「依規格確認…」 |
+| 測試資料 | 文字 | 測試帳號（email＋暱稱）、project_id／文章 key、Figma node id、視窗寬度 |
+| 結果 | status | 見下方對照 |
+| 備註 | 文字 | **Fail／Suspend 寫「實際：…」**；未測寫【未測】＋原因＋人工步驟；最後附「截圖：檔名」 |
+| 檔案 | files | 截圖（3-4 上傳） |
+
+**結果對照**（範本只有這 5 個選項）：
+
+| 測試狀況 | 「結果」 | 備註 |
+|---|---|---|
+| 🟢 通過 | `Pass` | |
+| 🟢 不通過 | `Fail` | 寫「實際：…」 |
+| 🟢 待 PM／UIUX 確認 | `Suspend` | 寫實際狀況＋疑問點＋待確認對象 |
+| 🔧 本次無法測 | 不填（預設 `N/A`） | 開頭寫【未測】＋原因＋人工步驟 |
+| 規格說不做／本次排除 | `Cancel` | 寫原因 |
+
+**寫入規則**：
+- 依編號順序一次 `notion-create-pages`（parent 用 `data_source_id`）；範本 view 已設 `SORT BY 測試項目 ASC`
+- **埋點不寫成測項**（照 prd-to-testcase 規範），結果寫在 3-2 的「📊 埋點觀察」
+- **直接寫中文字，不要用 `\uXXXX` 逃脫碼**——曾把「鉑」打成「鉻」
+- 同一根因只在一列算 Fail（例：「9 位」文案錯誤在 B-01 算 Fail，C 系列試閱版備註寫「併入 B-01」）
+
+### 3-4 上傳截圖到「檔案」欄
+
+用 Notion MCP 直接上傳（最快）：
+1. `notion-create-file-upload`（`filename` 用中文檔名即可）→ 取得 `upload_url` 與 `authorization`
+2. Bash：`curl -s -X POST "<upload_url>" -H "authorization: Bearer <token>" -F "file=@<檔名>;type=image/jpeg"`，回 `"status":"uploaded"` 才算成功
+3. `notion-update-page` → `update_properties`：`{"檔案": [{"type":"file_upload","file_upload":{"id":"<file_upload_id>"}}]}`
+4. 同一個 `file_upload_id` 可以再掛到別列（例如重做報告時不必重傳）
+5. 失敗 2 次才改請用戶手動拖曳
+
+### 3-5 驗證（必做）
+
+`notion-query-data-sources` 一次查：總筆數、各「結果」筆數、有截圖筆數，並跟摘要數字核對；再 `notion-fetch` 報告頁確認標題已改、資料庫 `inline="true"`。
+
+### 3-6 通過項目寫回 PRD
+
+用戶要求時，在 PRD 最下方用 `insert_content`（position end）加通過項目表格：`| # | 測試項目 | 測試帳號／情境 | 結果 |`，編號與報告表格一致，開頭 mention 報告頁。PRD 由多人編輯，**寫入前先 fetch**，不要動到別人加的內容。
 
 ---
 
@@ -402,4 +426,8 @@ PASS：X／FAIL：X／待確認：X／未測：X
 | 截取網頁截圖 | `computer: screenshot` |
 | 讀取頁面文字 | `get_page_text` |
 | 點擊元素 | `find` → `left_click`；找不到就 `javascript_tool` → `.click()`；最後才猜座標 |
-| 寫回 Notion | `notion-create-pages`（建子頁面） |
+| 存證截圖到本機 | Bash：`screencapture -x [路徑].png`（Chrome 須在最前景） |
+| 建報告頁＋表格 | `notion-duplicate-page` 複製 Test Case 範本 → `notion-move-pages` → `notion-update-page` → `notion-update-data-source`（is_inline、類別） |
+| 寫入測試結果 row | `notion-create-pages`（parent 用 data_source_id，依編號順序） |
+| 上傳截圖到 Notion | `notion-create-file-upload` → curl POST → `update_properties` 的「檔案」欄 |
+| 驗證筆數與結果 | `notion-query-data-sources`（SQL） |
